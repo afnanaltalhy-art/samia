@@ -285,8 +285,8 @@ const g=9.8;
 const store={get(k,d){try{const v=localStorage.getItem('etj_samia_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('etj_samia_'+k,JSON.stringify(v))}catch(e){}}};
 let state=store.get('state',{stamps:{},score:0});
 /* ---------- إرسال النتيجة لصفحة درجات المعلمة ---------- */
-let sending=false,sendState=null;
-function sendUI(t,c,btn){sendState=[t,c,btn];document.querySelectorAll('.sendMsg').forEach(m=>{m.textContent=t;m.style.color='var(--'+c+')'});document.querySelectorAll('.sendRes').forEach(b=>{b.hidden=!btn;b.disabled=sending})}
+let sending=false,sendState=null,retryT=0,retryMs=20000;
+function sendUI(t,c,btn){sendState=[t,c,btn];document.querySelectorAll('.sendMsg').forEach(m=>{m.textContent=t;m.style.color='var(--'+c+')'});}
 function queueResult(r){
   let dev=store.get('dev','');if(!dev){dev=Math.random().toString(36).slice(2,10)+Date.now().toString(36);store.set('dev',dev)}
   const list=ORDER.map((id,i)=>state.stamps[id]?i+1:null).filter(Boolean).join(',');
@@ -300,7 +300,7 @@ async function flushResults(manual){
   const url=(window.SCRIPT_URL||'').trim();
   if(!url){sendUI('لم تُفعَّل صفحة الدرجات بعد. أخبري معلمتك.','bad',false);return}
   sending=true;let fail=false,last=null;
-  while(true){q=store.get('pending',[]);const it=q.find(x=>manual||x.tries<3);if(!it)break;
+  while(true){q=store.get('pending',[]);const it=q[0];if(!it)break;
     sendUI('جارٍ إرسال نتيجتك للمعلمة…','muted',false);
     let ok=false;const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),30000);
     try{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(it.data),signal:ac.signal});
@@ -312,9 +312,9 @@ async function flushResults(manual){
     if(ok){store.set('pending',q.filter(x=>x.id!==it.id));store.set('sent',Date.now());last=it.data}
     else{q.forEach(x=>{if(x.id===it.id)x.tries++});store.set('pending',q);fail=true;break}}
   sending=false;
-  if(fail)sendUI('لم يتأكد وصول نتيجتك. النتيجة محفوظة في جهازك؛ تأكدي من الإنترنت ثم أعيدي الإرسال.','bad',true);
-  else if(last)sendUI('✅ وصلت نتيجتك للمعلمة: '+last.stamps+' من 14 ختمًا، والمسابقة '+last.quiz+'/10.','ok',false)}
-document.addEventListener('click',e=>{if(e.target.closest('.sendRes'))flushResults(true);if(e.target.closest('#chgName'))askName(true)});
+  if(fail){sendUI('درجتك محفوظة في جهازك، وستُرسل إلى معلمتك تلقائيًّا.','muted',false);clearTimeout(retryT);retryT=setTimeout(()=>flushResults(false),retryMs);retryMs=Math.min(retryMs*2,300000)}
+  else if(last){retryMs=20000;sendUI('✅ وصلت نتيجتك للمعلمة: '+last.stamps+' من 14 ختمًا، والمسابقة '+last.quiz+'/10.','ok',false)}}
+document.addEventListener('click',e=>{if(e.target.closest('#chgName'))askName(true)});
 addEventListener('online',()=>flushResults(false));
 /* ---------- اسم الطالبة وفصلها قبل البدء ---------- */
 function askName(change){if($('#who'))return;const d=document.createElement('div');d.id='who';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-labelledby','whoT');
@@ -748,14 +748,14 @@ s10(){
     if(!pick||pick.dataset.s===b.dataset.s){document.querySelectorAll('.match button.sel').forEach(x=>x.classList.remove('sel'));pick=b;b.classList.add('sel');return}
     if(pick.dataset.i===b.dataset.i){[pick,b].forEach(x=>{x.classList.remove('sel');x.classList.add('done')});matched++;addScore(25);beep(true);if(matched===pairs.length){$('#mf').className='fb ok';$('#mf').textContent='طابقتِ كل المفردات! +200 J';addScore(200);maybeCert()}}
     else{[pick,b].forEach(x=>{x.classList.add('shake');setTimeout(()=>x.classList.remove('shake','sel'),400)});beep(false)}pick=null});
-  let qi=0;function showQ(){$('#qp').style.width=(qi/quiz.length*100)+'%';if(qi>=quiz.length){quizDone=true;$('#qz').innerHTML=`<p style="font-family:var(--display);font-size:22px">نتيجتك: ${qScore} من ${quiz.length}</p><p class="sendMsg" role="status" style="margin:6px 0"></p><div class="inline"><button class="btn go sendRes" type="button" hidden>إعادة إرسال النتيجة</button><button class="btn alt" id="rq">إعادة المسابقة</button></div>`;$('#rq').onclick=()=>{qi=0;qScore=0;quizDone=false;run=Date.now();sentStamps=-1;$('#certBox').innerHTML='';showQ()};if(qScore>=7&&matched===pairs.length)stamp('s10');report();maybeCert();return}
+  let qi=0;function showQ(){$('#qp').style.width=(qi/quiz.length*100)+'%';if(qi>=quiz.length){quizDone=true;$('#qz').innerHTML=`<p style="font-family:var(--display);font-size:22px">نتيجتك: ${qScore} من ${quiz.length}</p><p class="sendMsg" role="status" style="margin:6px 0"></p><div class="inline"><button class="btn alt" id="rq">إعادة المسابقة</button></div>`;$('#rq').onclick=()=>{qi=0;qScore=0;quizDone=false;run=Date.now();sentStamps=-1;$('#certBox').innerHTML='';showQ()};if(qScore>=7&&matched===pairs.length)stamp('s10');report();maybeCert();return}
     const q=quiz[qi];$('#qz').innerHTML=`<p class="eyebrow" style="color:var(--muted);font-size:13px">السؤال ${qi+1} من ${quiz.length}</p><p>${q.q}</p><div class="choices">${q.c.map((t,i)=>`<button class="choice" data-i="${i}">${fx(t)}</button>`).join('')}</div>`;
     document.querySelectorAll('#qz .choice').forEach(b=>b.onclick=()=>{const ok=+b.dataset.i===q.a;b.classList.add(ok?'ok':'bad');if(!ok)document.querySelectorAll('#qz .choice')[q.a].classList.add('ok');document.querySelectorAll('#qz .choice').forEach(x=>x.disabled=true);beep(ok);if(ok){qScore++;addScore(50)}setTimeout(()=>{qi++;showQ()},900)})}
   showQ();
   function maybeCert(){if(!(quizDone&&matched===pairs.length))return;if(qScore>=7)stamp('s10');report();const n=Object.keys(state.stamps).length;
     $('#certBox').innerHTML=`<div class="cert"><img src="${GUIDE}" alt="" style="height:140px;width:auto;float:left;margin-inline-end:8px"><p style="color:var(--muted);margin:0">المملكة العربية السعودية · وزارة التعليم · ثانوية الخامسة بعد المائة</p><p style="color:var(--muted);margin:0">فيزياء ٢</p><h2>شهادة إتمام رحلة تحولات الطاقة</h2>
      <p class="whoName" id="snOut" style="font-family:var(--callig);font-weight:700;font-size:28px;margin:8px 0;color:var(--teal)"></p>
-     <p class="sendMsg" style="margin:0 0 8px;font-size:14px"></p><div class="inline" style="justify-content:center"><button class="btn go sendRes" type="button" hidden>إعادة إرسال النتيجة</button></div>
+     <p class="sendMsg" style="margin:0 0 8px;font-size:14px"></p>
      <p>أتمّت الرحلة عبر الفصلين الخامس والسادس، وجمعت <b>${n}</b> من 14 ختمًا، ورصيد طاقة <b class="f">${state.score.toLocaleString('en-US')} J</b>، ونتيجة المسابقة <b>${qScore}/10</b>.</p>
      <div class="stamps">${ORDER.map((id,i)=>`<i class="${state.stamps[id]?'on':''}">${i+1}</i>`).join('')}</div>
      ${qScore<7?'<p style="color:var(--bad)">تحتاجين 7 إجابات صحيحة على الأقل لختم المحطة الأخيرة. أعيدي المسابقة.</p>':''}
